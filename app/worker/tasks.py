@@ -2,6 +2,7 @@
 
 from uuid import UUID
 
+from app.clients.models import Client  # noqa: F401
 from app.config import get_settings
 from app.core.logging import get_logger
 from app.database import SessionLocal

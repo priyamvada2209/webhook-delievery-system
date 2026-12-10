@@ -10,6 +10,7 @@ import httpx
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.clients.models import Client  # noqa: F401
 from app.config import get_settings
 from app.core.exceptions import AppError
 from app.core.logging import get_logger

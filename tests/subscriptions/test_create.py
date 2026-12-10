@@ -10,7 +10,9 @@ from app.subscriptions.models import Subscription
 
 
 def test_create_subscription_success_and_encrypted_secret(
-    client: TestClient, db_session: Session
+    client: TestClient,
+    db_session: Session,
+    client_headers: dict[str, str],
 ) -> None:
     """Creating a valid subscription returns 201 with plaintext secret and stores encrypted secret."""
     payload = {
@@ -18,7 +20,9 @@ def test_create_subscription_success_and_encrypted_secret(
         "event_types": ["order.created", "order.updated"],
     }
 
-    response = client.post("/api/v1/subscriptions", json=payload)
+    response = client.post(
+        "/api/v1/subscriptions", json=payload, headers=client_headers
+    )
 
     assert response.status_code == 201
     data = response.json()
@@ -44,6 +48,7 @@ def test_create_subscription_success_and_encrypted_secret(
 
 def test_create_subscription_accepts_arbitrary_event_types(
     client: TestClient,
+    client_headers: dict[str, str],
 ) -> None:
     """Arbitrary non-empty event type strings are accepted without format restrictions."""
     arbitrary_events = [
@@ -58,41 +63,50 @@ def test_create_subscription_accepts_arbitrary_event_types(
             "url": "https://example.com/webhooks",
             "event_types": arbitrary_events,
         },
+        headers=client_headers,
     )
 
     assert response.status_code == 201
     assert response.json()["event_types"] == arbitrary_events
 
 
-def test_create_subscription_invalid_url(client: TestClient) -> None:
+def test_create_subscription_invalid_url(
+    client: TestClient,
+    client_headers: dict[str, str],
+) -> None:
     """Submitting a malformed or non-HTTP URL returns 422."""
     for bad_url in ["not-a-url", "ftp://example.com/webhooks", ""]:
         response = client.post(
             "/api/v1/subscriptions",
             json={"url": bad_url, "event_types": ["order.created"]},
+            headers=client_headers,
         )
         assert response.status_code == 422
 
 
 def test_create_subscription_missing_required_fields(
     client: TestClient,
+    client_headers: dict[str, str],
 ) -> None:
     """Omitting url or event_types returns 422."""
     response_missing_url = client.post(
         "/api/v1/subscriptions",
         json={"event_types": ["order.created"]},
+        headers=client_headers,
     )
     assert response_missing_url.status_code == 422
 
     response_missing_events = client.post(
         "/api/v1/subscriptions",
         json={"url": "https://example.com/webhooks"},
+        headers=client_headers,
     )
     assert response_missing_events.status_code == 422
 
 
 def test_create_subscription_invalid_or_duplicate_event_types(
     client: TestClient,
+    client_headers: dict[str, str],
 ) -> None:
     """Empty, whitespace-only, or duplicate event_types return 422."""
     invalid_lists = [
@@ -110,5 +124,6 @@ def test_create_subscription_invalid_or_duplicate_event_types(
                 "url": "https://example.com/webhooks",
                 "event_types": bad_events,
             },
+            headers=client_headers,
         )
         assert response.status_code == 422

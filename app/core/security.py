@@ -1,5 +1,7 @@
 """Cryptographic and SSRF-protection utilities for webhook subscriptions."""
 
+import hashlib
+import hmac
 import ipaddress
 import secrets
 import socket
@@ -9,7 +11,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import status
 
 from app.config import get_settings
-from app.core.exceptions import AppError
+from app.core.exceptions import AppError, UnauthorizedError
 
 _BLOCKED_HOSTNAMES = frozenset({
     "localhost",
@@ -127,3 +129,23 @@ def decrypt_secret(ciphertext: str) -> str:
             message="Failed to decrypt stored subscription secret.",
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         ) from exc
+
+
+def generate_client_api_key() -> str:
+    """Generate a high-entropy random API key for a client."""
+    return f"whk_{secrets.token_urlsafe(32)}"
+
+
+def hash_api_key(api_key: str) -> str:
+    """Return the SHA-256 hex digest of an API key."""
+    return hashlib.sha256(api_key.encode("utf-8")).hexdigest()
+
+
+def verify_admin_api_key(provided_key: str | None) -> None:
+    """Verify the admin API key using constant-time comparison."""
+    expected_key = get_settings().admin_api_key
+    if not provided_key or not hmac.compare_digest(provided_key, expected_key):
+        raise UnauthorizedError(
+            code="INVALID_ADMIN_API_KEY",
+            message="Invalid or missing admin API key.",
+        )

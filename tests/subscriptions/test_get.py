@@ -5,7 +5,10 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 
-def test_get_subscription_existing(client: TestClient) -> None:
+def test_get_subscription_existing(
+    client: TestClient,
+    client_headers: dict[str, str],
+) -> None:
     """Fetching an existing subscription returns 200 without exposing secret."""
     created = client.post(
         "/api/v1/subscriptions",
@@ -13,9 +16,13 @@ def test_get_subscription_existing(client: TestClient) -> None:
             "url": "https://example.com/webhooks",
             "event_types": ["order.created"],
         },
+        headers=client_headers,
     ).json()
 
-    response = client.get(f"/api/v1/subscriptions/{created['id']}")
+    response = client.get(
+        f"/api/v1/subscriptions/{created['id']}",
+        headers=client_headers,
+    )
 
     assert response.status_code == 200
     data = response.json()
@@ -26,9 +33,15 @@ def test_get_subscription_existing(client: TestClient) -> None:
     assert "secret" not in data
 
 
-def test_get_subscription_nonexistent(client: TestClient) -> None:
+def test_get_subscription_nonexistent(
+    client: TestClient,
+    client_headers: dict[str, str],
+) -> None:
     """Fetching a nonexistent subscription ID returns 404."""
-    response = client.get(f"/api/v1/subscriptions/{uuid4()}")
+    response = client.get(
+        f"/api/v1/subscriptions/{uuid4()}",
+        headers=client_headers,
+    )
 
     assert response.status_code == 404
     body = response.json()

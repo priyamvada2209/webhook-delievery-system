@@ -25,19 +25,24 @@ BLOCKED_SSRF_URLS = [
 
 @pytest.mark.parametrize("blocked_url", BLOCKED_SSRF_URLS)
 def test_create_subscription_blocks_ssrf_urls(
-    client: TestClient, blocked_url: str
+    client: TestClient,
+    client_headers: dict[str, str],
+    blocked_url: str,
 ) -> None:
     """POST rejects internal hostnames, private/loopback IPs, and embedded credentials."""
     response = client.post(
         "/api/v1/subscriptions",
         json={"url": blocked_url, "event_types": ["order.created"]},
+        headers=client_headers,
     )
     assert response.status_code == 422
 
 
 @pytest.mark.parametrize("blocked_url", BLOCKED_SSRF_URLS)
 def test_update_subscription_blocks_ssrf_urls(
-    client: TestClient, blocked_url: str
+    client: TestClient,
+    client_headers: dict[str, str],
+    blocked_url: str,
 ) -> None:
     """PATCH rejects internal hostnames, private/loopback IPs, and embedded credentials."""
     created = client.post(
@@ -46,6 +51,7 @@ def test_update_subscription_blocks_ssrf_urls(
             "url": "https://example.com/webhooks",
             "event_types": ["order.created"],
         },
+        headers=client_headers,
     )
     assert created.status_code == 201
     sub_id = created.json()["id"]
@@ -53,12 +59,15 @@ def test_update_subscription_blocks_ssrf_urls(
     response = client.patch(
         f"/api/v1/subscriptions/{sub_id}",
         json={"url": blocked_url},
+        headers=client_headers,
     )
     assert response.status_code == 422
 
 
 def test_create_subscription_blocks_dns_resolving_to_private_ip(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient,
+    client_headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Domains resolving to private/loopback IPs are rejected via DNS check."""
 
@@ -81,11 +90,15 @@ def test_create_subscription_blocks_dns_resolving_to_private_ip(
             "url": "https://rebind.example.com/webhooks",
             "event_types": ["order.created"],
         },
+        headers=client_headers,
     )
     assert response.status_code == 422
 
 
-def test_create_subscription_allows_public_ip(client: TestClient) -> None:
+def test_create_subscription_allows_public_ip(
+    client: TestClient,
+    client_headers: dict[str, str],
+) -> None:
     """Globally routable public IP addresses are accepted."""
     response = client.post(
         "/api/v1/subscriptions",
@@ -93,5 +106,6 @@ def test_create_subscription_allows_public_ip(client: TestClient) -> None:
             "url": "https://93.184.216.34/webhooks",
             "event_types": ["order.created"],
         },
+        headers=client_headers,
     )
     assert response.status_code == 201

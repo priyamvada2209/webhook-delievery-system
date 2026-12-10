@@ -46,6 +46,40 @@ class NotFoundError(AppError):
         )
 
 
+class UnauthorizedError(AppError):
+    """Raised when authentication credentials are missing or invalid."""
+
+    def __init__(
+        self,
+        code: str = "UNAUTHORIZED",
+        message: str = "Invalid or missing authentication credentials.",
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            code=code,
+            message=message,
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            metadata=metadata,
+        )
+
+
+class ForbiddenError(AppError):
+    """Raised when an authenticated client is inactive or lacks permission."""
+
+    def __init__(
+        self,
+        code: str = "FORBIDDEN",
+        message: str = "Access forbidden.",
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            code=code,
+            message=message,
+            status_code=status.HTTP_403_FORBIDDEN,
+            metadata=metadata,
+        )
+
+
 class DatabaseOperationError(AppError):
     """Raised when a database operation fails unexpectedly."""
 

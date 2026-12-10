@@ -3,6 +3,8 @@
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.clients.schemas import ClientCreate
+from app.clients.service import create_client
 from app.core.security import decrypt_secret, encrypt_secret
 from app.database import get_db
 from app.subscriptions.models import Subscription
@@ -24,7 +26,9 @@ def test_get_db_dependency_yields_active_session() -> None:
 
 def test_subscription_model_defaults_and_timestamps(db_session: Session) -> None:
     """Subscription model sets default id, is_active, created_at, and updated_at."""
+    api_client, _ = create_client(db_session, ClientCreate(name="DB Test Client"))
     subscription = Subscription(
+        client_id=api_client.id,
         url="https://example.com/db-test",
         secret="whsec_test_secret_value",
         event_types=["invoice.paid"],
@@ -34,6 +38,7 @@ def test_subscription_model_defaults_and_timestamps(db_session: Session) -> None
     db_session.refresh(subscription)
 
     assert subscription.id is not None
+    assert subscription.client_id == api_client.id
     assert subscription.is_active is True
     assert subscription.created_at is not None
     assert subscription.updated_at is not None

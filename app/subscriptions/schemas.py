@@ -6,24 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 
 from app.core.security import validate_webhook_url
-
-
-def _validate_event_types_list(value: list[str]) -> list[str]:
-    """Validate that event_types is non-empty, has no blank items, and has no duplicates."""
-    if not value:
-        raise ValueError("event_types must contain at least one event type.")
-
-    normalized: list[str] = []
-    seen: set[str] = set()
-    for raw_item in value:
-        stripped = raw_item.strip()
-        if not stripped:
-            raise ValueError("event_types items must be non-empty and cannot be whitespace-only.")
-        if stripped in seen:
-            raise ValueError(f"Duplicate event type '{stripped}' is not allowed.")
-        seen.add(stripped)
-        normalized.append(stripped)
-    return normalized
+from app.core.validators import validate_event_types_list
 
 
 class SubscriptionCreate(BaseModel):
@@ -43,7 +26,7 @@ class SubscriptionCreate(BaseModel):
     @classmethod
     def validate_event_types(cls, value: list[str]) -> list[str]:
         """Validate event_types structure on creation."""
-        return _validate_event_types_list(value)
+        return validate_event_types_list(value)
 
 
 class SubscriptionUpdate(BaseModel):
@@ -67,7 +50,7 @@ class SubscriptionUpdate(BaseModel):
         """Validate event_types structure when provided on update."""
         if value is None:
             return None
-        return _validate_event_types_list(value)
+        return validate_event_types_list(value)
 
     @model_validator(mode="after")
     def validate_non_null_provided_fields(self) -> "SubscriptionUpdate":

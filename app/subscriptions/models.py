@@ -2,12 +2,17 @@
 
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, String, func, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+
+if TYPE_CHECKING:
+    from app.clients.models import Client
+    from app.deliveries.models import Delivery
 
 
 class Subscription(Base):
@@ -19,6 +24,12 @@ class Subscription(Base):
         UUID(as_uuid=True),
         primary_key=True,
         default=uuid.uuid4,
+    )
+    client_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("clients.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     url: Mapped[str] = mapped_column(
         String(2048),
@@ -48,4 +59,10 @@ class Subscription(Base):
         nullable=False,
         server_default=func.now(),
         onupdate=func.now(),
+    )
+
+    client: Mapped["Client"] = relationship(back_populates="subscriptions")
+    deliveries: Mapped[list["Delivery"]] = relationship(
+        back_populates="subscription",
+        cascade="all, delete-orphan",
     )

@@ -19,3 +19,4 @@ wheels/
 .coverage
 htmlcov/
 *.log
+celerybeat-schedule*

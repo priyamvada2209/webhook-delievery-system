@@ -8,7 +8,7 @@ from alembic import context
 from app.clients.models import Client  # noqa: F401
 from app.config import get_settings
 from app.database import Base
-from app.deliveries.models import Delivery  # noqa: F401
+from app.deliveries.models import Delivery, DeliveryAttempt  # noqa: F401
 from app.events.models import Event  # noqa: F401
 from app.subscriptions.models import Subscription  # noqa: F401
 

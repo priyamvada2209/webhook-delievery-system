@@ -41,10 +41,11 @@ def _is_safe_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     )
 
 
-def validate_webhook_url(url: str) -> str:
+def validate_webhook_url(url: str, *, allow_private_targets: bool = False) -> str:
     """Validate that a webhook URL is safe from SSRF (no internal/private targets).
 
-    Checks scheme, embedded credentials, blocked internal hostnames, IP literals,
+    Checks scheme, embedded credentials, and—unless ``allow_private_targets`` is
+    explicitly enabled for local testing—blocked internal hostnames, IP literals,
     and any IP addresses returned by DNS resolution.
     """
     parsed = urlparse(url)
@@ -57,6 +58,9 @@ def validate_webhook_url(url: str) -> str:
     hostname = (parsed.hostname or "").strip().lower().rstrip(".")
     if not hostname:
         raise ValueError("Webhook URL must contain a valid hostname.")
+
+    if allow_private_targets:
+        return url
 
     if hostname in _BLOCKED_HOSTNAMES or any(
         hostname.endswith(suffix) for suffix in _BLOCKED_HOSTNAME_SUFFIXES
@@ -149,3 +153,29 @@ def verify_admin_api_key(provided_key: str | None) -> None:
             code="INVALID_ADMIN_API_KEY",
             message="Invalid or missing admin API key.",
         )
+
+
+def sign_webhook_payload(secret: str, timestamp: int | str, raw_body: bytes) -> str:
+    """Generate an HMAC-SHA256 signature header for a serialized webhook body.
+
+    Signing format: ``HMAC_SHA256(secret, f"{timestamp}." + raw_body)``
+    Header value format: ``sha256=<hex_digest>``
+    """
+    prefix = f"{timestamp}.".encode("utf-8")
+    digest = hmac.new(
+        secret.encode("utf-8"),
+        prefix + raw_body,
+        hashlib.sha256,
+    ).hexdigest()
+    return f"sha256={digest}"
+
+
+def verify_webhook_signature(
+    secret: str,
+    timestamp: int | str,
+    raw_body: bytes,
+    signature_header: str,
+) -> bool:
+    """Verify an incoming webhook signature using constant-time comparison."""
+    expected = sign_webhook_payload(secret, timestamp, raw_body)
+    return hmac.compare_digest(expected, signature_header)

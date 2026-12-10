@@ -8,3 +8,14 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Testing & logs
+.pytest_cache/
+.coverage
+htmlcov/
+*.log

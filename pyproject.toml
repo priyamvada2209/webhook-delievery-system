@@ -1,9 +1,21 @@
 [project]
 name = "webhook-delivery-system"
 version = "0.1.0"
-description = "Add your description here"
+description = "Reliable Webhook Delivery System built with FastAPI, SQLAlchemy 2.0, PostgreSQL, and Alembic."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi[standard]>=0.166.0",
+    "psycopg[binary]>=3.3.10",
+    "sqlalchemy>=2.1.10",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

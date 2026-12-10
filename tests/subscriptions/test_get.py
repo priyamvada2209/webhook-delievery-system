@@ -1,0 +1,35 @@
+"""Tests for GET /api/v1/subscriptions/{subscription_id}."""
+
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+
+def test_get_subscription_existing(client: TestClient) -> None:
+    """Fetching an existing subscription returns 200 without exposing secret."""
+    created = client.post(
+        "/api/v1/subscriptions",
+        json={
+            "url": "https://example.com/webhooks",
+            "event_types": ["order.created"],
+        },
+    ).json()
+
+    response = client.get(f"/api/v1/subscriptions/{created['id']}")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == created["id"]
+    assert data["url"] == "https://example.com/webhooks"
+    assert data["event_types"] == ["order.created"]
+    assert data["is_active"] is True
+    assert "secret" not in data
+
+
+def test_get_subscription_nonexistent(client: TestClient) -> None:
+    """Fetching a nonexistent subscription ID returns 404."""
+    response = client.get(f"/api/v1/subscriptions/{uuid4()}")
+
+    assert response.status_code == 404
+    body = response.json()
+    assert body["error"]["code"] == "SUBSCRIPTION_NOT_FOUND"

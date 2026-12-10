@@ -1,0 +1,1 @@
+"""Subscription endpoint tests package."""

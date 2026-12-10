@@ -1,9 +1,12 @@
 """Tests for HTTPX delivery execution, status classification, and DeliveryAttempt history."""
 
+from datetime import UTC, datetime
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.clients.models import Client
@@ -158,3 +161,35 @@ def test_response_body_is_bounded_to_configured_limit(
     assert attempt.response_body is not None
     assert attempt.response_body.endswith("...[truncated]")
     assert len(attempt.response_body) < 4200
+
+
+def test_duplicate_delivery_attempt_number_rejected_by_db_constraint(
+    client: TestClient,
+    db_session: Session,
+    auth_client_and_headers: tuple[Client, dict[str, str]],
+) -> None:
+    """Unique constraint on (delivery_id, attempt_number) rejects duplicate attempt records."""
+    _, headers = auth_client_and_headers
+    _, (delivery_id, claim_token) = _setup_claimed_delivery(
+        client, db_session, headers
+    )
+
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda _req: httpx.Response(200, text="ok"))
+    ) as mock_client:
+        execute_delivery(db_session, delivery_id, claim_token, http_client=mock_client)
+
+    now = datetime.now(UTC)
+    duplicate = DeliveryAttempt(
+        delivery_id=delivery_id,
+        attempt_number=1,
+        started_at=now,
+        completed_at=now,
+        duration_ms=1,
+        response_status_code=200,
+        succeeded=True,
+    )
+    db_session.add(duplicate)
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()

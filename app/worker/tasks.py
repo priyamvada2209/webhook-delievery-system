@@ -31,7 +31,14 @@ def dispatch_due_deliveries_task() -> int:
                     "Failed to enqueue delivery id=%s; releasing claim",
                     delivery_id,
                 )
-                service.release_claim_on_enqueue_failure(db, delivery_id, claim_token)
+                try:
+                    service.release_claim_on_enqueue_failure(db, delivery_id, claim_token)
+                except Exception:
+                    db.rollback()
+                    logger.exception(
+                        "Failed to release claim for delivery id=%s",
+                        delivery_id,
+                    )
 
     return dispatched_count
 

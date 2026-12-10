@@ -168,3 +168,84 @@ def test_stale_processing_deliveries_are_recovered(
     assert delivery.status == DeliveryStatus.PENDING.value
     assert delivery.claim_token is None
     assert delivery.processing_started_at is None
+
+
+def test_stale_processing_delivery_at_max_attempts_transitions_to_failed(
+    client: TestClient,
+    db_session: Session,
+    auth_client_and_headers: tuple[Client, dict[str, str]],
+) -> None:
+    """Stale processing deliveries that already reached max_delivery_attempts become failed."""
+    _, headers = auth_client_and_headers
+    client.post(
+        "/api/v1/subscriptions",
+        json={"url": "https://example.com/hook", "event_types": ["order.created"]},
+        headers=headers,
+    )
+    client.post(
+        "/api/v1/events",
+        json={"event_type": "order.created", "payload": {"seq": 1}},
+        headers=headers,
+    )
+
+    claimed = claim_due_deliveries(db_session, batch_size=10)
+    delivery_id, _ = claimed[0]
+    delivery = db_session.get(Delivery, delivery_id)
+    assert delivery is not None
+    delivery.attempts = 5
+    delivery.processing_started_at = datetime.now(UTC) - timedelta(seconds=120)
+    db_session.commit()
+
+    recovered = recover_stale_processing_deliveries(db_session, lease_seconds=60)
+    assert recovered == 1
+
+    db_session.refresh(delivery)
+    assert delivery.status == DeliveryStatus.FAILED.value
+    assert delivery.completed_at is not None
+    assert delivery.claim_token is None
+
+
+def test_reclaimed_delivery_mid_http_request_does_not_overwrite_newer_state(
+    client: TestClient,
+    db_session: Session,
+    auth_client_and_headers: tuple[Client, dict[str, str]],
+) -> None:
+    """If lease recovery reclaims a delivery during HTTP I/O, Phase 3 exits with stale_claim."""
+    from tests.conftest import TestingSessionLocal
+
+    _, headers = auth_client_and_headers
+    client.post(
+        "/api/v1/subscriptions",
+        json={"url": "https://example.com/hook", "event_types": ["order.created"]},
+        headers=headers,
+    )
+    client.post(
+        "/api/v1/events",
+        json={"event_type": "order.created", "payload": {"seq": 1}},
+        headers=headers,
+    )
+
+    claimed = claim_due_deliveries(db_session, batch_size=10)
+    delivery_id, claim_token = claimed[0]
+
+    def slow_handler(_request: httpx.Request) -> httpx.Response:
+        # Simulate another dispatcher recovering the lease while HTTP I/O is in flight
+        with TestingSessionLocal() as other_db:
+            d = other_db.get(Delivery, delivery_id)
+            assert d is not None
+            d.processing_started_at = datetime.now(UTC) - timedelta(seconds=120)
+            other_db.commit()
+            recover_stale_processing_deliveries(other_db, lease_seconds=60)
+        return httpx.Response(200, text="ok")
+
+    with httpx.Client(transport=httpx.MockTransport(slow_handler)) as mock_client:
+        outcome = execute_delivery(
+            db_session, delivery_id, claim_token, http_client=mock_client
+        )
+
+    assert outcome == "stale_claim"
+    db_session.expire_all()
+    delivery = db_session.get(Delivery, delivery_id)
+    assert delivery is not None
+    assert delivery.status == DeliveryStatus.PENDING.value
+    assert delivery.claim_token is None

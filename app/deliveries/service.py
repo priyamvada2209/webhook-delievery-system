@@ -263,11 +263,14 @@ def execute_delivery(
         "X-Webhook-Signature": signature,
     }
 
-    # Initiate actual outbound HTTP attempt: increment attempts now
+    # Pre-flight checks passed: record actual outbound attempt start and release lock
+    # before performing external HTTP I/O.
     started_at = datetime.now(UTC)
     delivery.attempts += 1
     attempt_number = delivery.attempts
     delivery.last_attempt_at = started_at
+    target_url = subscription.url
+    db.commit()
 
     response_status_code: int | None = None
     response_body: str | None = None
@@ -289,7 +292,7 @@ def execute_delivery(
     try:
         with client.stream(
             "POST",
-            subscription.url,
+            target_url,
             content=raw_body,
             headers=headers,
             follow_redirects=False,
@@ -330,6 +333,16 @@ def execute_delivery(
 
     completed_at = datetime.now(UTC)
     duration_ms = max(0, int((completed_at - started_at).total_seconds() * 1000))
+
+    # Phase 3: Re-acquire row lock and verify claim_token is still valid before persisting outcome.
+    delivery = db.scalar(stmt)
+    if delivery is None:
+        logger.warning(
+            "Skipping completion update for reclaimed delivery id=%s claim_token=%s",
+            delivery_id,
+            claim_token,
+        )
+        return "stale_claim"
 
     attempt_record = DeliveryAttempt(
         delivery_id=delivery.id,

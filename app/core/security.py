@@ -83,8 +83,8 @@ def validate_webhook_url(url: str, *, allow_private_targets: bool = False) -> st
     try:
         addr_info = socket.getaddrinfo(hostname, port, proto=socket.IPPROTO_TCP)
     except socket.gaierror:
-        # DNS may be unavailable in offline environments; delivery-time validation
-        # will re-resolve and enforce IP checks before opening a connection.
+        # Allow transient/offline DNS resolution failures to pass here; at delivery
+        # time HTTPX will raise ConnectError if the host remains unresolvable.
         return url
 
     for _family, _type, _proto, _canonname, sockaddr in addr_info:

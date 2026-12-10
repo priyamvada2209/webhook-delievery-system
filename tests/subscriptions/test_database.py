@@ -1,8 +1,9 @@
-"""Tests for database session dependency and Subscription model defaults."""
+"""Tests for database session dependency, Subscription model defaults, and secret encryption."""
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.security import decrypt_secret, encrypt_secret
 from app.database import get_db
 from app.subscriptions.models import Subscription
 
@@ -43,3 +44,12 @@ def test_subscription_model_defaults_and_timestamps(db_session: Session) -> None
         {"id": subscription.id},
     ).scalar_one()
     assert stored_type == "jsonb"
+
+
+def test_secret_encrypt_and_decrypt_roundtrip() -> None:
+    """Fernet encryption produces ciphertext distinct from plaintext and decrypts cleanly."""
+    plaintext = "whsec_example_secret_123456"
+    ciphertext = encrypt_secret(plaintext)
+
+    assert ciphertext != plaintext
+    assert decrypt_secret(ciphertext) == plaintext

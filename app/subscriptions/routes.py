@@ -28,8 +28,16 @@ def create_subscription_endpoint(
     db: Session = Depends(get_db),
 ) -> SubscriptionCreateResponse:
     """Register a new webhook endpoint for the specified event types."""
-    subscription = service.create_subscription(db, payload)
-    return SubscriptionCreateResponse.model_validate(subscription)
+    subscription, raw_secret = service.create_subscription(db, payload)
+    return SubscriptionCreateResponse(
+        id=subscription.id,
+        url=subscription.url,
+        event_types=subscription.event_types,
+        is_active=subscription.is_active,
+        created_at=subscription.created_at,
+        updated_at=subscription.updated_at,
+        secret=raw_secret,
+    )
 
 
 @router.get(

@@ -5,13 +5,14 @@ from uuid import UUID
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.subscriptions import service
 from app.subscriptions.models import Subscription
 
 
-def test_create_subscription_success(
+def test_create_subscription_success_and_encrypted_secret(
     client: TestClient, db_session: Session
 ) -> None:
-    """Creating a valid subscription returns 201, generates secret, and persists to DB."""
+    """Creating a valid subscription returns 201 with plaintext secret and stores encrypted secret."""
     payload = {
         "url": "https://example.com/webhooks",
         "event_types": ["order.created", "order.updated"],
@@ -30,13 +31,37 @@ def test_create_subscription_success(
     assert data["created_at"] is not None
     assert data["updated_at"] is not None
 
-    # Verify actual database persistence
+    # Verify database stores encrypted secret, not plaintext
     db_record = db_session.get(Subscription, subscription_id)
     assert db_record is not None
     assert db_record.url == "https://example.com/webhooks"
     assert db_record.event_types == ["order.created", "order.updated"]
     assert db_record.is_active is True
-    assert db_record.secret == data["secret"]
+    assert db_record.secret != data["secret"]
+    assert not db_record.secret.startswith("whsec_")
+    assert service.get_decrypted_secret(db_record) == data["secret"]
+
+
+def test_create_subscription_accepts_arbitrary_event_types(
+    client: TestClient,
+) -> None:
+    """Arbitrary non-empty event type strings are accepted without format restrictions."""
+    arbitrary_events = [
+        "order:created",
+        "billing/invoice.paid",
+        "v2#custom event",
+        "*",
+    ]
+    response = client.post(
+        "/api/v1/subscriptions",
+        json={
+            "url": "https://example.com/webhooks",
+            "event_types": arbitrary_events,
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["event_types"] == arbitrary_events
 
 
 def test_create_subscription_invalid_url(client: TestClient) -> None:
@@ -66,9 +91,19 @@ def test_create_subscription_missing_required_fields(
     assert response_missing_events.status_code == 422
 
 
-def test_create_subscription_invalid_event_types(client: TestClient) -> None:
-    """Submitting empty or malformed event_types returns 422."""
-    for bad_events in [[], [""], ["invalid event!"], ["order..created"]]:
+def test_create_subscription_invalid_or_duplicate_event_types(
+    client: TestClient,
+) -> None:
+    """Empty, whitespace-only, or duplicate event_types return 422."""
+    invalid_lists = [
+        [],
+        [""],
+        ["   "],
+        ["order.created", ""],
+        ["order.created", "order.created"],
+        ["order.created", " order.created "],
+    ]
+    for bad_events in invalid_lists:
         response = client.post(
             "/api/v1/subscriptions",
             json={

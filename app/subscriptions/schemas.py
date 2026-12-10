@@ -1,30 +1,28 @@
 """Pydantic schemas for webhook subscription requests and responses."""
 
-import re
 from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 
-EVENT_TYPE_PATTERN = re.compile(r"^[a-zA-Z0-9]+([._-][a-zA-Z0-9]+)*$")
+from app.core.security import validate_webhook_url
 
 
 def _validate_event_types_list(value: list[str]) -> list[str]:
-    """Validate and deduplicate a non-empty list of event type identifiers."""
+    """Validate that event_types is non-empty, has no blank items, and has no duplicates."""
     if not value:
         raise ValueError("event_types must contain at least one event type.")
 
     normalized: list[str] = []
     seen: set[str] = set()
     for raw_item in value:
-        item = raw_item.strip()
-        if not item or not EVENT_TYPE_PATTERN.match(item):
-            raise ValueError(
-                f"Invalid event type '{raw_item}'. Use alphanumeric segments separated by '.', '_', or '-'."
-            )
-        if item not in seen:
-            seen.add(item)
-            normalized.append(item)
+        stripped = raw_item.strip()
+        if not stripped:
+            raise ValueError("event_types items must be non-empty and cannot be whitespace-only.")
+        if stripped in seen:
+            raise ValueError(f"Duplicate event type '{stripped}' is not allowed.")
+        seen.add(stripped)
+        normalized.append(stripped)
     return normalized
 
 
@@ -34,10 +32,17 @@ class SubscriptionCreate(BaseModel):
     url: HttpUrl
     event_types: list[str] = Field(..., min_length=1)
 
+    @field_validator("url", mode="after")
+    @classmethod
+    def validate_url_ssrf(cls, value: HttpUrl) -> HttpUrl:
+        """Ensure the webhook URL does not target private or internal destinations."""
+        validate_webhook_url(str(value))
+        return value
+
     @field_validator("event_types")
     @classmethod
     def validate_event_types(cls, value: list[str]) -> list[str]:
-        """Validate event_types format and non-emptiness."""
+        """Validate event_types structure on creation."""
         return _validate_event_types_list(value)
 
 
@@ -48,10 +53,18 @@ class SubscriptionUpdate(BaseModel):
     event_types: list[str] | None = Field(default=None, min_length=1)
     is_active: bool | None = None
 
+    @field_validator("url", mode="after")
+    @classmethod
+    def validate_url_ssrf(cls, value: HttpUrl | None) -> HttpUrl | None:
+        """Ensure an updated webhook URL does not target private or internal destinations."""
+        if value is not None:
+            validate_webhook_url(str(value))
+        return value
+
     @field_validator("event_types")
     @classmethod
     def validate_event_types(cls, value: list[str] | None) -> list[str] | None:
-        """Validate event_types format when provided."""
+        """Validate event_types structure when provided on update."""
         if value is None:
             return None
         return _validate_event_types_list(value)
@@ -79,6 +92,6 @@ class SubscriptionRead(BaseModel):
 
 
 class SubscriptionCreateResponse(SubscriptionRead):
-    """Response returned once upon creation, including the generated secret."""
+    """Response returned once upon creation, including the generated plaintext secret."""
 
     secret: str

@@ -52,8 +52,15 @@ cp .env.example .env
 | `LOG_LEVEL` | Logging level (`INFO`, `WARNING`, `ERROR`) |
 | `DATABASE_URL` | PostgreSQL connection URL for the application database |
 | `TEST_DATABASE_URL` | Isolated PostgreSQL connection URL for Pytest |
+| `SECRET_ENCRYPTION_KEY` | Fernet key used to encrypt/decrypt subscription signing secrets at rest |
 
-> Never commit `.env` or hardcode database credentials.
+Generate a `SECRET_ENCRYPTION_KEY` with:
+
+```bash
+uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+> Never commit `.env`, hardcode database credentials, or overwrite an existing `SECRET_ENCRYPTION_KEY` once subscriptions have been created.
 
 ### 3. Run Database Migrations
 

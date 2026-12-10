@@ -1,6 +1,5 @@
 """Business logic for managing webhook subscriptions."""
 
-import secrets
 from uuid import UUID
 
 from sqlalchemy import select
@@ -8,22 +7,28 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError
 from app.core.logging import get_logger
+from app.core.security import decrypt_secret, encrypt_secret, generate_webhook_secret
 from app.subscriptions.models import Subscription
 from app.subscriptions.schemas import SubscriptionCreate, SubscriptionUpdate
 
 logger = get_logger(__name__)
 
 
-def generate_webhook_secret() -> str:
-    """Generate a cryptographically secure signing secret for a subscription."""
-    return f"whsec_{secrets.token_urlsafe(32)}"
+def create_subscription(
+    db: Session,
+    payload: SubscriptionCreate,
+) -> tuple[Subscription, str]:
+    """Create and persist a new webhook subscription with an encrypted secret.
 
+    Returns the persisted Subscription ORM object and the original plaintext secret
+    so it can be returned once in the creation response.
+    """
+    raw_secret = generate_webhook_secret()
+    encrypted_secret = encrypt_secret(raw_secret)
 
-def create_subscription(db: Session, payload: SubscriptionCreate) -> Subscription:
-    """Create and persist a new webhook subscription."""
     subscription = Subscription(
         url=str(payload.url),
-        secret=generate_webhook_secret(),
+        secret=encrypted_secret,
         event_types=payload.event_types,
         is_active=True,
     )
@@ -31,7 +36,12 @@ def create_subscription(db: Session, payload: SubscriptionCreate) -> Subscriptio
     db.commit()
     db.refresh(subscription)
     logger.info("Created subscription id=%s", subscription.id)
-    return subscription
+    return subscription, raw_secret
+
+
+def get_decrypted_secret(subscription: Subscription) -> str:
+    """Decrypt a subscription's stored secret for internal delivery signing."""
+    return decrypt_secret(subscription.secret)
 
 
 def list_subscriptions(db: Session) -> list[Subscription]:

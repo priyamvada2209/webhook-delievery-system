@@ -15,6 +15,7 @@ class Settings(BaseSettings):
 
     database_url: str
     test_database_url: str | None = None
+    secret_encryption_key: str
 
     model_config = SettingsConfigDict(
         env_file=".env",
